@@ -1,6 +1,6 @@
 import type { FieldErrors } from './api-types.ts';
 
-type StudentField = 'name' | 'studentId' | 'college' | 'brand' | 'deviceModel' | 'email' | 'contactType' | 'contactValue' | 'issue' | 'deviceType' | 'faultType' | 'warranty' | 'liquidMetal' | 'dellG15';
+type StudentField = 'name' | 'studentId' | 'college' | 'brand' | 'series' | 'deviceModel' | 'email' | 'contactType' | 'contactValue' | 'issue' | 'deviceType' | 'faultType' | 'warranty' | 'liquidMetal' | 'dellG15';
 
 // Shared form options and validation; colleges are independent of campus.
 export const COLLEGE_SOURCE = 'https://neu.edu.cn/zzjg.htm';
@@ -40,7 +40,7 @@ export const FAULT_HINTS: Readonly<Partial<Record<string, string>>> = {
 };
 export const AGREEMENT_VERSION = 'v20250301';
 export const STUDENT_FIELD_LIMITS = Object.freeze({
-  name:20,studentId:20,college:50,brand:30,deviceModel:60,email:254,qqAccount:12,wechatAccount:20,issue:1000
+  name:20,studentId:20,college:50,brand:30,series:80,deviceModel:60,email:254,qqAccount:12,wechatAccount:20,issue:1000
 });
 export const characterCount = (text: unknown) => [...String(text || '')].length;
 
@@ -55,7 +55,7 @@ export function studentFieldErrors(data: Partial<Record<StudentField, unknown>>)
   };
   const fields: [StudentField, string, number, boolean][] = [
     ['name','姓名',STUDENT_FIELD_LIMITS.name,true],['studentId','学号',STUDENT_FIELD_LIMITS.studentId,true],['college','学院',STUDENT_FIELD_LIMITS.college,true],
-    ['brand','品牌',STUDENT_FIELD_LIMITS.brand,true],['deviceModel','设备型号',STUDENT_FIELD_LIMITS.deviceModel,false],['email','邮箱',STUDENT_FIELD_LIMITS.email,false],
+    ['brand','品牌',STUDENT_FIELD_LIMITS.brand,true],['series','产品系列',STUDENT_FIELD_LIMITS.series,false],['deviceModel','设备型号',STUDENT_FIELD_LIMITS.deviceModel,false],['email','邮箱',STUDENT_FIELD_LIMITS.email,false],
     ['contactValue',data.contactType==='qq' ? 'QQ 账号' : '微信账号',data.contactType==='qq' ? STUDENT_FIELD_LIMITS.qqAccount : STUDENT_FIELD_LIMITS.wechatAccount,true],['issue','故障描述与补充说明',STUDENT_FIELD_LIMITS.issue,data.faultType === '其他']
   ];
   for (const [key,label,limit,required] of fields) text(key,label,limit,required);
