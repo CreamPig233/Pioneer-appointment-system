@@ -5,7 +5,7 @@ import { AGREEMENT_VERSION } from '../shared/student-booking.ts';
 import { bookingInput } from '../src/lib/validation.ts';
 import { signatureFixture } from './fixtures/signature.ts';
 
-function booking(series = '') {
+function booking(series = '', brand = '联想') {
   return {
     studentId: '20260001',
     name: '系列测试',
@@ -14,7 +14,7 @@ function booking(series = '') {
     date: '2026-12-03',
     timeSlot: '19:00–19:30',
     deviceType: '笔记本',
-    brand: '联想',
+    brand,
     series,
     deviceModel: 'T14',
     warranty: '不清楚',
@@ -31,13 +31,19 @@ function booking(series = '') {
   };
 }
 
-test('product series catalog is brand-specific and external bookings keep it optional', () => {
-  assert.ok(productSeriesForBrand('联想').includes('ThinkPad'));
+test('product series catalog separates product brands and external bookings keep it optional', () => {
+  assert.ok(!productSeriesForBrand('联想').includes('ThinkPad'));
+  assert.deepEqual(productSeriesForBrand('ThinkPad'), []);
+  assert.deepEqual(productSeriesForBrand('Alienware'), []);
+  assert.deepEqual(productSeriesForBrand('ROG'), ['枪神', '魔霸', '幻']);
   assert.deepEqual(productSeriesForBrand('不存在的品牌'), []);
   assert.equal(bookingInput(booking()).series, '');
-  assert.equal(bookingInput(booking('ThinkPad')).series, 'ThinkPad');
+  assert.equal(bookingInput(booking('', 'ThinkPad')).brand, 'ThinkPad');
+  assert.equal(bookingInput(booking('枪神', 'ROG')).series, '枪神');
 });
 
 test('external booking rejects a product series outside its configured brand', () => {
   assert.throws(() => bookingInput(booking('XPS')), { status: 400 });
+  assert.throws(() => bookingInput(booking('ThinkPad')), { status: 400 });
+  assert.throws(() => bookingInput(booking('Alienware 外星人', 'Dell')), { status: 400 });
 });

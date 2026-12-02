@@ -17,14 +17,17 @@ export const COLLEGES = [
 ];
 export const BRANDS = [
   { value: '联想', label: '联想 Lenovo', source: 'https://www.lenovo.com.cn/' },
+  { value: 'ThinkPad', label: 'ThinkPad', source: 'https://www.thinkpad.com/' },
   { value: '华硕', label: '华硕 ASUS', source: 'https://www.asus.com.cn/laptops/for-home/all-series/' },
+  { value: 'ROG', label: '玩家国度 ROG', source: 'https://rog.asus.com.cn/' },
   { value: '惠普', label: '惠普 HP', source: 'https://www.hp.com/cn-zh/laptops-and-2-in-1s.html' },
   { value: '机械革命', label: '机械革命 MECHREVO' },
   { value: '荣耀', label: '荣耀 HONOR' },
   { value: '小米', label: '小米 Xiaomi' },
   { value: 'Apple', label: '苹果 Apple', source: 'https://www.apple.com.cn/mac/' },
   { value: '宏碁', label: '宏碁 Acer' },
-  { value: 'Dell', label: '戴尔 Dell', source: 'https://www.dell.com/zh-cn/' }
+  { value: 'Dell', label: '戴尔 Dell', source: 'https://www.dell.com/zh-cn/' },
+  { value: 'Alienware', label: '外星人 Alienware', source: 'https://www.dell.com/zh-cn/shop/alienware/sr/alienware' }
 ];
 export const STUDENT_DEVICE_TYPES = ['笔记本','台式机','其他'];
 export const FAULT_TYPES = ['清灰换硅脂','换硬盘','换内存','系统问题','蓝屏','黑屏','网络问题','其他'];
