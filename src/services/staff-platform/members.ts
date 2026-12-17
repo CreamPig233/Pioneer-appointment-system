@@ -34,7 +34,7 @@ import { editableMember, editableMemberState, memberReference } from './delegati
 import { canManageAccount } from '../permissions.ts';
 import { memberImportDomain } from './member-import.ts';
 import { positionsFor, globalLeadershipPositions } from '../../../shared/staff-organization.ts';
-import { NEU_COLLEGES } from '../../../shared/neu-colleges.ts';
+import { isNeuCollege } from '../../../shared/neu-colleges.ts';
 import { dutyCampusNames } from '../../../shared/duty.ts';
 
 export function membersDomain({
@@ -361,6 +361,7 @@ export function membersDomain({
       if (input.status !== 'active' && input.status !== 'inactive') fail(400, '成员状态不正确');
       patch.status = input.status;
     }
+    if (patch.college && !isNeuCollege(patch.college)) fail(400, '请选择列表中的学院');
     const previous = memberPublic(before);
     for (const key of Object.keys(patch) as (keyof MemberPatch)[])
       if (patch[key] === previous[key]) delete patch[key];
@@ -538,12 +539,9 @@ export function membersDomain({
       fail(400, '成员版本不正确');
     const patch: MemberPatch = {};
     if (input.name !== undefined) patch.name = inputString(input, 'name', 80, true);
-    if (input.college !== undefined) {
-      const college = NEU_COLLEGES.find((value) => value === input.college);
-      if (!college) fail(400, '请选择东北大学学院');
-      patch.college = college;
-    }
+    if (input.college !== undefined) patch.college = inputString(input, 'college', 100);
     if (!Object.keys(patch).length) fail(400, '请选择要修改的资料');
+    if (patch.college && !isNeuCollege(patch.college)) fail(400, '请选择列表中的学院');
     const after = await repository.updateMember(memberId, patch, input.revision, {
       actorMemberId: memberId,
       actorAccount: actor.account,
@@ -846,10 +844,8 @@ export function membersDomain({
       if (seen.has(studentId)) fail(400, `学号 ${studentId} 重复`);
       seen.add(studentId);
       const mappedCollege = input.collegeByStudentId?.[studentId];
-      const college =
-        (typeof mappedCollege === 'string' ? mappedCollege.trim() : '') || enteredCollege;
-      if (input.confirm && (!college || college.length > 100))
-        fail(400, `请补全学号 ${studentId} 的学院`);
+      const college = typeof mappedCollege === 'string' ? mappedCollege.trim() : enteredCollege;
+      if (college && !isNeuCollege(college)) fail(400, `第 ${index + 2} 行学院不在可选列表中`);
       const member = (await repository.listMembers({ studentId }))[0];
       if (!member) fail(400, `第 ${index + 2} 行学号未匹配到成员`);
       await requireMemberPermission(actor, member);

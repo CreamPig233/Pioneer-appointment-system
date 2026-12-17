@@ -5,6 +5,43 @@ import { chooseOption, loginStaff, staffPage, staffApi, dutyPage } from './suppo
 import { dateKey } from '../../shared/time.ts';
 import { WORKFLOW_TIME } from '../fixtures/workflow-seed.ts';
 
+test('member editor preserves an untouched legacy college and allows clearing it', async ({ page }) => {
+  const legacy = '继续教育学院';
+  const path = '/api/members/member-20261003';
+  let saves = 0;
+  let savedOnce = false;
+  await page.route('**' + path, async route => {
+    if (route.request().method() !== 'GET') {
+      saves++;
+      savedOnce = true;
+      return route.continue();
+    }
+    if (savedOnce) return route.continue();
+    const response = await route.fetch();
+    const data = await response.json();
+    data.member.college = legacy;
+    return route.fulfill({ response, json: data });
+  });
+  await loginStaff(page, '20261001');
+  const people = await staffPage(page, '人员管理');
+  await people.locator('.react-row').filter({ hasText: '周宁' }).getByRole('button', { name: '人员详情' }).click();
+  const editor = page.getByRole('dialog');
+  const college = editor.getByRole('combobox', { name: '学院', exact: true });
+  const save = editor.getByRole('button', { name: '保存资料' });
+  await expect(editor.getByText(legacy, { exact: false })).toBeVisible();
+  await editor.getByLabel('专业', { exact: true }).fill('数学');
+  await save.click();
+  await expect(editor.getByText('成员资料已保存')).toBeVisible();
+  expect(saves).toBe(1);
+  await college.selectOption('');
+  await save.click();
+  await expect(editor.getByText('成员资料已保存')).toBeVisible();
+  expect(saves).toBe(2);
+  const saved = await staffApi<StaffResult<'memberDetail'>>(page, path, null, 'GET');
+  expect(saved.member.college).toBe('');
+  expect(saved.member.major).toBe('数学');
+});
+
 test('member editing only offers manageable campuses and appointments @smoke', async ({ page, context }) => {
   async function openEditor(actorPage: import('@playwright/test').Page, account: string|undefined) {
     await loginStaff(actorPage, account);

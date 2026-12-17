@@ -24,7 +24,7 @@ import {
   periodsOverlap
 } from '../../modules/identity/public.ts';
 import { academicYear, nextYearDate } from '../../../shared/time.ts';
-import { suggestedCollegeCampus } from '../../../shared/neu-colleges.ts';
+import { isNeuCollege, suggestedCollegeCampus } from '../../../shared/neu-colleges.ts';
 import { campusId } from '../../modules/authorization/scopes.ts';
 import {
   positionsFor,
@@ -78,6 +78,7 @@ function normalizeMember(
     name: inputString(row, 'name', 80, true),
     homeCampusId: value('homeCampusId') as string | null | undefined,
     homeCampusProvided: !!row.homeCampusId,
+    collegeProvided: Object.hasOwn(row, 'college'),
     college: inputString(row, 'college', 100) || undefined,
     major: inputString(row, 'major', 100) || undefined,
     departmentId: (value('departmentId') || '') as string,
@@ -90,6 +91,7 @@ function normalizeMember(
       (value('departmentId') ? academicYear(businessDate).effectiveFrom : businessDate),
     authorizedCampuses: sorted(list(value('authorizedCampuses')).map((campus) => campusId(campus)))
   };
+  if (item.college && !isNeuCollege(item.college)) fail(400, '学院不在可选列表中');
   if (
     !/^\d{6,20}$/.test(item.studentId) ||
     (item.homeCampusId && !isDutyCampusId(item.homeCampusId))
@@ -313,7 +315,7 @@ export function memberImportDomain({
         member: {
           name: item.name,
           homeCampusId: item.homeCampusId,
-          college: item.college ?? existing?.college ?? '',
+          college: item.collegeProvided ? (item.college ?? '') : (existing?.college ?? ''),
           major: item.major ?? existing?.major ?? ''
         },
         changes: [],
