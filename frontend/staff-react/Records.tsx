@@ -46,6 +46,7 @@ import { WorkspaceHeader } from './WorkspaceHeader';
 import { WorkspaceMoreActions } from './WorkspaceMoreActions';
 import { staffPermission } from '../../shared/staff-access.ts';
 import { preferredCampus } from './campus-preference.ts';
+import { semesters } from '../../shared/semesters.ts';
 import './records-workspace.css';
 
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -57,7 +58,8 @@ const cleanFilters = {
   timeSlot: '',
   status: 'all',
   dateFrom: '',
-  dateTo: ''
+  dateTo: '',
+  semesterId: ''
 };
 const columns = { createdAt: '预约信息', date: '预约时间', status: '状态', campus: '校区' };
 const dayLabel = (date: string) =>
@@ -139,8 +141,8 @@ export function Records({ user }: { user: StaffProfileDto }) {
     setDefaultDate(date);
     setFilters((current) =>
       !browseFilters.current &&
-      (defaultDate === null || (current.date === defaultDate && !current.dateFrom))
-        ? { ...current, date, dateFrom: '', dateTo: '' }
+      (defaultDate === null || (current.date === defaultDate && !current.dateFrom && !current.semesterId))
+        ? { ...current, date, dateFrom: '', dateTo: '', semesterId: '' }
         : current
     );
   }, [overview.data, overview.error, defaultDate, today]);
@@ -177,7 +179,7 @@ export function Records({ user }: { user: StaffProfileDto }) {
   const updateOverview = (patch: Partial<typeof cleanFilters>) =>
     setFilters((current) => {
       const descendants =
-        Object.hasOwn(patch, 'date') || Object.hasOwn(patch, 'dateFrom')
+        Object.hasOwn(patch, 'date') || Object.hasOwn(patch, 'dateFrom') || Object.hasOwn(patch, 'semesterId')
           ? { timeSlot: '', status: 'all' }
           : Object.hasOwn(patch, 'campus')
             ? { timeSlot: '', status: 'all' }
@@ -240,9 +242,11 @@ export function Records({ user }: { user: StaffProfileDto }) {
         : statusLabels[filters.status as AppointmentStatus] || '其他状态';
   const period = filters.dateFrom
     ? `本周 ${filters.dateFrom.slice(5)}–${filters.dateTo.slice(5)}`
-    : filters.date
-      ? dayLabel(filters.date)
-      : '全部日期';
+    : filters.semesterId
+      ? semesters.find((semester) => semester.id === filters.semesterId)?.label || '学期'
+      : filters.date
+        ? dayLabel(filters.date)
+        : '全部日期';
   const datePreset =
     filters.date === defaultDate && !filters.dateFrom
       ? 'today'
@@ -316,6 +320,7 @@ export function Records({ user }: { user: StaffProfileDto }) {
               filters.campus !== defaultCampus ||
               filters.status !== 'all' ||
               filters.timeSlot ||
+              filters.semesterId ||
               sorts.length > 0) && (
               <button data-track="staff.records.button.8" className="records-reset" onClick={reset}>
                 重置
@@ -764,7 +769,8 @@ function RecordFilter({
                     onChange({
                       date: index === 0 ? (defaultDate ?? '') : '',
                       dateFrom: index === 1 ? week.start : '',
-                      dateTo: index === 1 ? week.end : ''
+                      dateTo: index === 1 ? week.end : '',
+                      semesterId: ''
                     });
                     onClose();
                   }}
@@ -774,12 +780,34 @@ function RecordFilter({
               ))}
             </div>
             <label>
+              学期
+              <select
+                data-track="staff.records.filter.semester"
+                value={filters.semesterId}
+                onChange={(event) =>
+                  onChange({
+                    semesterId: event.target.value,
+                    date: '',
+                    dateFrom: '',
+                    dateTo: ''
+                  })
+                }
+              >
+                <option value="">不按学期</option>
+                {semesters.map((semester) => (
+                  <option key={semester.id} value={semester.id}>
+                    {semester.label}（{semester.start} 至 {semester.end}）
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
               指定日期
               <DatePicker
                 data-track="staff.records.input.20"
                 value={filters.date}
                 onChange={(event) =>
-                  onChange({ date: event.target.value, dateFrom: '', dateTo: '' })
+                  onChange({ date: event.target.value, dateFrom: '', dateTo: '', semesterId: '' })
                 }
               />
             </label>

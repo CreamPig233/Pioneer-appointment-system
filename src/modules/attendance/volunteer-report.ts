@@ -20,6 +20,7 @@ interface VolunteerReportInput {
   paused: readonly ServicePause[];
   canRead(campusId: string | null, memberId?: string, departmentId?: string | null, requestedCampusId?: string): boolean;
   query?: { campusId?: string };
+  weekMode?: 'calendar';
 }
 interface VolunteerEntry {
   memberId: string; campusId: string | null; campus?: string;
@@ -27,7 +28,7 @@ interface VolunteerEntry {
   dates: Set<string>; leader: boolean; canManageProfile?: boolean;
 }
 
-import { addDays, weekRange } from '../../platform/time.ts';
+import { addDays, calendarWeekRange, weekRange } from '../../platform/time.ts';
 import { volunteerCampus, volunteerLeaderOn } from './fact-context.ts';
 import { dutyCampusNames as campusNames, dutyCampusName } from '../../../shared/duty.ts';
 
@@ -40,7 +41,8 @@ export function calculateVolunteerReport({
   facts,
   paused,
   canRead,
-  query = {}
+  query = {},
+  weekMode
 }: VolunteerReportInput) {
   const members = new Map(data.members.map((member) => [member.memberId, member]));
   const pausedKeys = new Set(
@@ -71,12 +73,12 @@ export function calculateVolunteerReport({
     return row;
   };
   for (const record of data.records) {
-    const week = weekRange(record.businessDate).start;
+    const week = (weekMode === 'calendar' ? calendarWeekRange : weekRange)(record.businessDate).start;
     const campusId = volunteerCampus(members.get(record.memberId)?.homeCampusId, record.campusId);
     if (
       !byWeek.has(week) ||
       record.businessDate > today ||
-      record.businessDate > addDays(week, 3) ||
+      record.businessDate > addDays(week, weekMode === 'calendar' ? 6 : 3) ||
       pausedKeys.has(`${record.businessDate}:${record.campusId}`) ||
       !canRead(campusId, record.memberId, record.primaryDepartmentIdSnapshot, query.campusId)
     )
@@ -88,7 +90,7 @@ export function calculateVolunteerReport({
     for (const fact of facts) {
       const campusId = volunteerCampus(members.get(fact.memberId)?.homeCampusId);
       if (!campusId) continue;
-      for (let offset = 0; offset < 4; offset++) {
+      for (let offset = 0; offset < (weekMode === 'calendar' ? 7 : 4); offset++) {
         const date = addDays(week, offset);
         if (date > today || pausedKeys.has(`${date}:${campusId}`)) continue;
         const department = volunteerLeaderOn(fact, date, campusId);
@@ -103,7 +105,7 @@ export function calculateVolunteerReport({
     settings,
     weeks: weeks.map((weekStart: string, index: number) => ({
       weekStart,
-      weekEnd: addDays(weekStart, 3),
+      weekEnd: addDays(weekStart, weekMode === 'calendar' ? 6 : 3),
       weekNumber: index + 1,
       campuses: Object.entries(campusNames)
         .filter(([id]) => !query.campusId || query.campusId === id)

@@ -29,6 +29,7 @@ import { AttendanceHistory } from './AttendanceHistory.tsx';
 import { MemberEditor } from './MemberEditor.tsx';
 import { staffPermission } from '../../shared/staff-access.ts';
 import { preferredCampus } from './campus-preference.ts';
+import { semesters } from '../../shared/semesters.ts';
 
 const monthNow = () => dateKey().slice(0, 7);
 
@@ -70,6 +71,7 @@ export function AttendanceReports({
 }: ReportsProps) {
   const active = useContext(ActivityContext);
   const [month, setMonth] = useState(monthNow);
+  const [semesterId, setSemesterId] = useState('');
   const defaultCampus = preferredCampus(
     user,
     campuses.map((campus) => campus.id)
@@ -90,7 +92,10 @@ export function AttendanceReports({
   const result = useQuery<AttendanceMatrix | VolunteerReport>({
     queryKey: [
       tab === 'volunteer' ? '/api/attendance/volunteer-report' : '/api/attendance/matrix',
-      { month, ...(campusId ? { campusId } : {}) }
+      {
+        ...(tab === 'volunteer' && semesterId ? { semesterId } : { month }),
+        ...(campusId ? { campusId } : {})
+      }
     ],
     enabled: canExport && active,
     ...(tab === 'volunteer' ? {} : { refetchInterval: false })
@@ -165,7 +170,7 @@ export function AttendanceReports({
         const template = new Uint8Array(await templateResponse.arrayBuffer());
         download(
           builders.volunteerZip(volunteer, template),
-          `先锋志愿登记表-${month}.zip`,
+          `先锋志愿登记表-${semesterId ? semesters.find((item) => item.id === semesterId)?.label || semesterId : month}.zip`,
           'application/zip'
         );
       } else if (selectedReport) {
@@ -209,6 +214,7 @@ export function AttendanceReports({
               onClick={() => {
                 if (tab !== 'matrix') {
                   setTab('matrix');
+                  setSemesterId('');
                 }
               }}
             >
@@ -230,12 +236,28 @@ export function AttendanceReports({
             />
           </div>
           <div className="report-controls">
-            <MonthPicker
-              value={month}
-              onChange={(value) => {
-                setMonth(value);
-              }}
-            />
+            {tab === 'volunteer' && (
+              <label>
+                学期
+                <select value={semesterId} onChange={(event) => setSemesterId(event.target.value)}>
+                  <option value="">按月份</option>
+                  {semesters.map((semester) => (
+                    <option key={semester.id} value={semester.id}>
+                      {semester.label}（{semester.start} 至 {semester.end}）
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {!semesterId || tab === 'matrix' ? (
+              <MonthPicker
+                value={month}
+                onChange={(value) => {
+                  setMonth(value);
+                  setSemesterId('');
+                }}
+              />
+            ) : null}
             <CampusScope
               data-track="staff.attendancereports.campusscope.12"
               label="报表校区"
@@ -347,7 +369,9 @@ export function AttendanceReports({
                 {volunteer.weeks.map((week) => (
                   <div key={week.weekStart} className="report-week-row">
                     <strong>
-                      {Number(month.slice(5))}月第{week.weekNumber}周
+                      {semesterId
+                        ? `${Number(week.weekStart.slice(5, 7))}月第${week.weekNumber}周`
+                        : `${Number(month.slice(5))}月第${week.weekNumber}周`}
                     </strong>
                     <span>
                       {week.weekStart.slice(5)} 至 {week.weekEnd.slice(5)}

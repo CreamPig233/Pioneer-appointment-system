@@ -238,13 +238,13 @@ export function attendanceMatrixWorkbook(report: AttendanceMatrix) {
 }
 
 export function volunteerZip(report: VolunteerReport, templateBytes: Uint8Array<ArrayBuffer>) {
-  const month = Number(report.month.slice(5));
   const files: Record<string, Uint8Array> = {};
   for (const week of report.weeks)
     for (const campus of week.campuses) {
+      const [year, month] = week.weekStart.split('-').map(Number);
       const filename = `${campus.campus}先锋信息采集表${month}月${week.weekNumber}周.xlsx`;
       files[filename] = volunteerWorkbook(
-        report.month,
+        `${year}-${String(month).padStart(2, '0')}`,
         { ...week, rows: campus.rows },
         templateBytes
       );

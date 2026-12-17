@@ -12,6 +12,7 @@ import { positionLabels } from '../../shared/staff-organization.ts';
 import { HelpHint } from './HelpHint';
 import type { IdentityLabel } from '../../shared/staff-types.ts';
 import { StaffIdentity } from './StaffIdentity';
+import { semesters } from '../../shared/semesters.ts';
 
 type Summary = {
   availableCampuses: string[];
@@ -78,11 +79,12 @@ export function Statistics() {
   const active = useContext(ActivityContext);
   const [range, setRange] = useState('7'),
     [day, setDay] = useState('');
+  const [semesterId, setSemesterId] = useState('');
   const [campus, setCampus] = useState('');
   const [search, setSearch] = useState('');
   const [appointment, setAppointment] = useState('');
   const result = useQuery<Summary>({
-    queryKey: ['/api/stats/summary', { range, day, ...(campus ? { campus } : {}) }],
+    queryKey: ['/api/stats/summary', { range, day, semesterId, ...(campus ? { campus } : {}) }],
     enabled: active,
     placeholderData: keepPreviousData
   });
@@ -121,7 +123,7 @@ export function Statistics() {
         </HelpHint>
         <RefreshButton
           data-track="staff.statistics.button.1"
-          key={`${range}:${day}:${campus}`}
+          key={`${range}:${day}:${semesterId}:${campus}`}
           onRefresh={() => result.refetch({ throwOnError: true })}
           label="刷新统计"
         />
@@ -138,12 +140,31 @@ export function Statistics() {
                 setRange(event.target.value);
                 setDay('');
               }
+              setSemesterId('');
             }}
           >
             <option value="7">最近 7 天</option>
             <option value="30">最近 30 天</option>
             <option value="all">全部记录</option>
             <option value="day">指定日期</option>
+          </Select>
+        </label>
+        <label>
+          学期
+          <Select
+            data-track="staff.statistics.semester"
+            value={semesterId}
+            onChange={(event) => {
+              setSemesterId(event.target.value);
+              if (event.target.value) setDay('');
+            }}
+          >
+            <option value="">不按学期</option>
+            {semesters.map((semester) => (
+              <option key={semester.id} value={semester.id}>
+                {semester.label}（{semester.start} 至 {semester.end}）
+              </option>
+            ))}
           </Select>
         </label>
         {availableCampuses.length > 1 || campus ? (
@@ -173,7 +194,10 @@ export function Statistics() {
           <DatePicker
             data-track="staff.statistics.input.3"
             value={day}
-            onChange={(event) => setDay(event.target.value)}
+            onChange={(event) => {
+              setDay(event.target.value);
+              setSemesterId('');
+            }}
           />
         </label>
         {day && (

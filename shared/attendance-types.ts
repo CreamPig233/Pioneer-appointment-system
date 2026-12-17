@@ -86,6 +86,8 @@ export interface VolunteerReportWeek {
 
 export interface VolunteerReport {
   month: string;
+  semesterId?: string;
+  periodLabel?: string;
   settings: AttendanceReportSettings;
   weeks: VolunteerReportWeek[];
 }
