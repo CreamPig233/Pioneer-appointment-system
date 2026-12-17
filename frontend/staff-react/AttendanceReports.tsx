@@ -15,7 +15,7 @@ interface ReportsProps {
 }
 import { failureFrom } from '../../shared/api-types.ts';
 import { track } from '../../shared/telemetry-client.ts';
-import { useContext, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { ActivityContext } from './field/ui';
 import { WorkspaceHeader } from './WorkspaceHeader';
 import { AttendanceReportSettings } from './AttendanceReportSettings.tsx';
@@ -74,6 +74,9 @@ export function AttendanceReports({
   const active = useContext(ActivityContext);
   const [month, setMonth] = useState(monthNow);
   const [matrixPeriod, setMatrixPeriod] = useState<PeriodSelection>({ type: 'month' });
+  useEffect(() => {
+    if (active) setMatrixPeriod({ type: 'month' });
+  }, [active]);
   const defaultCampus = preferredCampus(
     user,
     campuses.map((campus) => campus.id)

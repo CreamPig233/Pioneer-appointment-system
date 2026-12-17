@@ -1,12 +1,13 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { MotionMeter } from './MotionMeter';
 import { DataValue } from './DataValue';
-import { useContext, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { ActivityContext, Notice } from './field/ui';
 import { WorkspaceHeader } from './WorkspaceHeader';
 import { AnimatedValue } from './AnimatedValue';
 import { Select } from './SelectionControls.tsx';
 import { PeriodSelector } from './PeriodSelector.tsx';
+import { CampusScope } from './CampusScope.tsx';
 import { RefreshButton } from './WorkspaceToolbar.tsx';
 import type { PeriodSelection } from '../../shared/period-selection.ts';
 import { periodQuery } from '../../shared/period-selection.ts';
@@ -82,6 +83,9 @@ export function Statistics() {
   const [campus, setCampus] = useState('');
   const [search, setSearch] = useState('');
   const [appointment, setAppointment] = useState('');
+  useEffect(() => {
+    if (active) setPeriod({ type: 'recent', days: 7 });
+  }, [active]);
   const periodParams = periodQuery(period);
   const summaryPeriod = {
     ...(periodParams.date ? { day: periodParams.date } : {}),
@@ -136,36 +140,33 @@ export function Statistics() {
         />
       </WorkspaceHeader>
       <section className="field-card report-filters" aria-label="统计范围">
-        <PeriodSelector
-          value={period}
-          onChange={setPeriod}
-          allowRecent
-          allowAll
-          label="统计时段"
-          data-track="staff.statistics.period"
-        />
-        {availableCampuses.length > 1 || campus ? (
-          <label>
-            服务校区
-            <Select
-              data-track="staff.statistics.campus"
-              value={campus}
-              onChange={(event) => setCampus(event.target.value)}
-            >
-              <option value="">全部校区</option>
-              {availableCampuses.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </Select>
-          </label>
-        ) : availableCampuses.length === 1 ? (
+        <label className="report-period-field">
+          筛选时间
+          <PeriodSelector
+            value={period}
+            onChange={setPeriod}
+            allowRecent
+            allowAll
+            label="筛选时间"
+            data-track="staff.statistics.period"
+          />
+        </label>
+        {availableCampuses.length > 0 && (
           <div className="report-campus-field">
             <span>服务校区</span>
-            <span className="report-campus-name">{availableCampuses[0]}</span>
+            <CampusScope
+              data-track="staff.statistics.campus"
+              label="服务校区"
+              value={campus}
+              campuses={
+                availableCampuses.length > 1
+                  ? [{ id: '', name: '全部校区' }, ...availableCampuses.map((name) => ({ id: name, name }))]
+                  : availableCampuses.map((name) => ({ id: name, name }))
+              }
+              onChange={setCampus}
+            />
           </div>
-        ) : null}
+        )}
       </section>
       <Notice>{error}</Notice>
       <div aria-busy={loading}>

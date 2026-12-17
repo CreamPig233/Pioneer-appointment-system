@@ -84,6 +84,9 @@ export function Records({ user }: { user: StaffProfileDto }) {
   const filterTrigger = useRef<HTMLButtonElement>(null);
   const [overflowStatuses, setOverflowStatuses] = useState<StatusChoice[]>([]);
   const browseFilters = useRef<typeof cleanFilters | null>(null);
+  useEffect(() => {
+    if (active) setFilters((current) => (current.period ? { ...current, period: null } : current));
+  }, [active]);
   function changeSearch(value: string) {
     if (value.trim() && !browseFilters.current) {
       browseFilters.current = filters;

@@ -44,7 +44,6 @@ export function PeriodSelector(props: PeriodSelectorProps) {
         onClick={() => setOpen(true)}
       >
         <span>{caption}</span>
-        <span aria-hidden="true">⌄</span>
       </button>
       {open && <PeriodPanel {...props} close={() => setOpen(false)} />}
     </>
@@ -127,7 +126,12 @@ function PeriodPanel({
               aria-pressed={value.type === 'semester' && value.semesterId === item.id}
               onClick={() => choose({ type: 'semester', semesterId: item.id })}
             >
-              {item.label}
+              <span className="period-selector-semester-heading">
+                <span className="period-selector-semester-name">{item.label}</span>
+                {item.start <= today && today <= item.end && (
+                  <span className="period-selector-current-badge">当前</span>
+                )}
+              </span>
               <small>
                 {item.start} 至 {item.end}
               </small>
