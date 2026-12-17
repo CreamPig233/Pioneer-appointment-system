@@ -706,8 +706,7 @@ test('save-and-switch retains a failed draft and navigates only after a successf
 
         run: async () => {
           await loginStaff(page, '20261001');
-          await staffPage(page, '预约配置');
-          await page.getByRole('button', { name: '放号时间', exact: true }).click();
+          await staffPage(page, '放号时间');
           time = page.getByLabel('放号时间（北京时间）');
           await expect(time).toBeEnabled();
         }
