@@ -10,6 +10,8 @@ import { dutyCampusNames as campusNames, dutyCampusName } from '../../../shared/
 interface ReportQuery {
   month?: string;
   semesterId?: string;
+  dateFrom?: string;
+  dateTo?: string;
   campusId?: string;
   memberId?: string;
 }
@@ -22,7 +24,7 @@ interface ReportSubject {
 import type { Membership, StaffAccountDto } from '../../../shared/staff-types.ts';
 import type { StaffDomainDependencies } from './context.ts';
 import { fail } from '../../lib/http.ts';
-import { addDays, dateKey, nowIso, weekRange } from '../../platform/time.ts';
+import { addDays, dateKey, nowIso, validDate, weekRange } from '../../platform/time.ts';
 import { calculateVolunteerReport } from '../../modules/attendance/volunteer-report.ts';
 import { attendanceHistory } from '../../modules/attendance/history.ts';
 import { compareAttendanceDepartments } from '../../../shared/attendance-status.ts';
@@ -62,16 +64,6 @@ function monthScope(month: string | undefined) {
     if (week >= first) weeks.push(week);
   }
   return { month, first, last, weeks };
-}
-
-function reportScope(query: ReportQuery) {
-  if (!query.semesterId) return { ...monthScope(query.month), semester: null as ReturnType<typeof semesterById> };
-  const semester = semesterById(query.semesterId);
-  if (!semester) fail(400, '学期不正确');
-  if (query.month) fail(400, '不能同时指定学期和月份');
-  const weeks: string[] = [];
-  for (let week = semester.start; week <= semester.end; week = addDays(week, 7)) weeks.push(week);
-  return { month: semester.start.slice(0, 7), first: semester.start, last: semester.end, weeks, semester };
 }
 
 function emptyHistoryRow(
@@ -160,14 +152,14 @@ export function attendanceReportingDomain({
     actor: StaffAccountDto,
     query: ReportQuery
   ): Promise<VolunteerReport> {
-    const { month, first, last, weeks, semester } = reportScope(query);
+    const { month, weeks } = monthScope(query.month);
     if (query.campusId && !dutyCampusName(query.campusId)) fail(400, '校区不正确');
     const context = await contextFor(actor);
     if (!context.permissions['attendance.export']) fail(403, '没有导出考勤的权限');
     const settings = await repository.attendanceReportSettings();
     const today = dateKey();
-    const start = first;
-    const end = semester ? last : weeks.length ? addDays(weeks[weeks.length - 1], 3) : start;
+    const start = weeks[0] || `${month}-01`;
+    const end = weeks.length ? addDays(weeks[weeks.length - 1], 3) : start;
     const [data, paused] = await Promise.all([
       repository.weeklyAttendanceData(start, end),
       repository.serviceDays(start, end)
@@ -186,7 +178,6 @@ export function attendanceReportingDomain({
       facts,
       paused,
       query,
-      ...(semester ? { weekMode: 'calendar' as const } : {}),
       canRead: (campusId, memberId, departmentId) =>
         canExport(context, campusId, memberId, departmentId, query.campusId)
     });
@@ -213,9 +204,7 @@ export function attendanceReportingDomain({
             .map((post) => post.departmentId)
         }).allowed;
     }
-    return semester
-      ? { ...report, semesterId: semester.id, periodLabel: semester.label }
-      : report;
+    return report;
   }
 
   async function volunteerSummary(actor: StaffAccountDto) {
@@ -289,9 +278,34 @@ export function attendanceReportingDomain({
       );
     if (!context.permissions['attendance.export'] && !memberId) fail(403, '没有导出考勤的权限');
     if (memberId && !canRead(campusId ?? null, memberId)) fail(403, '没有查看该人员考勤的权限');
-    const { month, first, last } = monthScope(query.month);
+    let month: string;
+    let first: string;
+    let last: string;
+    let semester: ReturnType<typeof semesterById> = null;
+    if (query.semesterId) {
+      if (query.month || query.dateFrom || query.dateTo) fail(400, '不能同时指定学期和日期范围');
+      semester = semesterById(query.semesterId);
+      if (!semester) fail(400, '学期不正确');
+      ({ start: first, end: last } = semester);
+      month = first.slice(0, 7);
+    } else if (query.dateFrom || query.dateTo) {
+      if (
+        !query.dateFrom ||
+        !query.dateTo ||
+        !validDate(query.dateFrom) ||
+        !validDate(query.dateTo) ||
+        query.dateFrom > query.dateTo ||
+        query.month
+      )
+        fail(400, '日期范围不正确');
+      first = query.dateFrom;
+      last = query.dateTo;
+      month = first.slice(0, 7);
+    } else {
+      ({ month, first, last } = monthScope(query.month));
+    }
     const campuses = Object.keys(campusNames).filter((id) => canRead(id, memberId));
-    const firstWeek = first;
+    const firstWeek = semester || query.dateFrom ? weekRange(first).start : first;
     const lastFinishedWeek = addDays(today, -7);
     const rangeEnd = addDays(weekRange(last).start, 6);
     const [data, schedules, paused, publishedWeeks] = await Promise.all([
@@ -474,6 +488,16 @@ export function attendanceReportingDomain({
     );
     return {
       month,
+      periodStart: first,
+      periodEnd: last,
+      ...(semester
+        ? {
+            semesterId: semester.id,
+            periodLabel: semester.label,
+            periodStart: semester.start,
+            periodEnd: semester.end
+          }
+        : {}),
       dates: history.dates,
       ...(memberId && campusId
         ? {

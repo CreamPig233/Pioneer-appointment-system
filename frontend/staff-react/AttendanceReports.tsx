@@ -29,7 +29,9 @@ import { AttendanceHistory } from './AttendanceHistory.tsx';
 import { MemberEditor } from './MemberEditor.tsx';
 import { staffPermission } from '../../shared/staff-access.ts';
 import { preferredCampus } from './campus-preference.ts';
-import { semesters } from '../../shared/semesters.ts';
+import { PeriodSelector } from './PeriodSelector.tsx';
+import type { PeriodSelection } from '../../shared/period-selection.ts';
+import { matrixPeriodQuery, periodBounds, periodLabel } from '../../shared/period-selection.ts';
 
 const monthNow = () => dateKey().slice(0, 7);
 
@@ -71,7 +73,7 @@ export function AttendanceReports({
 }: ReportsProps) {
   const active = useContext(ActivityContext);
   const [month, setMonth] = useState(monthNow);
-  const [semesterId, setSemesterId] = useState('');
+  const [matrixPeriod, setMatrixPeriod] = useState<PeriodSelection>({ type: 'month' });
   const defaultCampus = preferredCampus(
     user,
     campuses.map((campus) => campus.id)
@@ -89,11 +91,12 @@ export function AttendanceReports({
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState('');
   const [editingMember, setEditingMember] = useState<VolunteerReportRow | null>(null);
+  const matrixParams = matrixPeriodQuery(matrixPeriod);
   const result = useQuery<AttendanceMatrix | VolunteerReport>({
     queryKey: [
       tab === 'volunteer' ? '/api/attendance/volunteer-report' : '/api/attendance/matrix',
       {
-        ...(tab === 'volunteer' && semesterId ? { semesterId } : { month }),
+        ...(tab === 'matrix' ? matrixParams : { month }),
         ...(campusId ? { campusId } : {})
       }
     ],
@@ -104,8 +107,8 @@ export function AttendanceReports({
   const volunteer = report && 'weeks' in report ? report : undefined;
   const matrix = report && 'rows' in report ? report : undefined;
   function openHistoryPerson(target: AttendanceHistoryTarget) {
-    const { campusId, memberId, month } = target;
-    const key = ['/api/attendance/matrix', { campusId, memberId, month }];
+    const { campusId, memberId } = target;
+    const key = ['/api/attendance/matrix', { campusId, memberId, ...matrixParams }];
     const cached = client.getQueryState(key);
     if (
       !result.isStale &&
@@ -115,11 +118,18 @@ export function AttendanceReports({
       const row = matrix?.rows.find(
         (item) => item.campusId === campusId && item.memberId === memberId
       );
-      if (row && matrix?.month === month) {
+      const bounds = periodBounds(matrixPeriod);
+      if (
+        row &&
+        matrix &&
+        matrix.periodStart === bounds?.start &&
+        matrix.periodEnd === bounds?.end &&
+        matrix.semesterId === matrixParams.semesterId
+      ) {
         client.setQueryData<AttendanceMatrix>(
           key,
           {
-            month,
+            ...matrix,
             dates: row.entries.map((entry) => entry.businessDate).sort(),
             rows: [row]
           },
@@ -170,13 +180,16 @@ export function AttendanceReports({
         const template = new Uint8Array(await templateResponse.arrayBuffer());
         download(
           builders.volunteerZip(volunteer, template),
-          `先锋志愿登记表-${semesterId ? semesters.find((item) => item.id === semesterId)?.label || semesterId : month}.zip`,
+          `先锋志愿登记表-${month}.zip`,
           'application/zip'
         );
       } else if (selectedReport) {
         download(
-          builders.attendanceMatrixWorkbook(selectedReport),
-          `考勤记录-${month}.xlsx`,
+          builders.attendanceMatrixWorkbook({
+            ...selectedReport,
+            periodLabel: periodLabel(matrixPeriod)
+          }),
+          `考勤记录-${periodLabel(matrixPeriod)}.xlsx`,
           'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
         );
       }
@@ -214,7 +227,6 @@ export function AttendanceReports({
               onClick={() => {
                 if (tab !== 'matrix') {
                   setTab('matrix');
-                  setSemesterId('');
                 }
               }}
             >
@@ -236,28 +248,16 @@ export function AttendanceReports({
             />
           </div>
           <div className="report-controls">
-            {tab === 'volunteer' && (
-              <label>
-                学期
-                <select value={semesterId} onChange={(event) => setSemesterId(event.target.value)}>
-                  <option value="">按月份</option>
-                  {semesters.map((semester) => (
-                    <option key={semester.id} value={semester.id}>
-                      {semester.label}（{semester.start} 至 {semester.end}）
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            {!semesterId || tab === 'matrix' ? (
-              <MonthPicker
-                value={month}
-                onChange={(value) => {
-                  setMonth(value);
-                  setSemesterId('');
-                }}
+            {tab === 'matrix' ? (
+              <PeriodSelector
+                value={matrixPeriod}
+                onChange={setMatrixPeriod}
+                label="考勤记录时段"
+                data-track="staff.attendancereports.period"
               />
-            ) : null}
+            ) : (
+              <MonthPicker value={month} onChange={setMonth} />
+            )}
             <CampusScope
               data-track="staff.attendancereports.campusscope.12"
               label="报表校区"
@@ -272,7 +272,7 @@ export function AttendanceReports({
             <RefreshButton
               data-track="staff.attendancereports.button.10"
               compactOnMobile={tab === 'matrix'}
-              key={`${tab}:${month}:${campusId}`}
+              key={`${tab}:${month}:${JSON.stringify(matrixPeriod)}:${campusId}`}
               label={tab === 'volunteer' ? '刷新报表' : '刷新考勤'}
               onRefresh={() =>
                 Promise.all([
@@ -369,9 +369,7 @@ export function AttendanceReports({
                 {volunteer.weeks.map((week) => (
                   <div key={week.weekStart} className="report-week-row">
                     <strong>
-                      {semesterId
-                        ? `${Number(week.weekStart.slice(5, 7))}月第${week.weekNumber}周`
-                        : `${Number(month.slice(5))}月第${week.weekNumber}周`}
+                      {Number(month.slice(5))}月第{week.weekNumber}周
                     </strong>
                     <span>
                       {week.weekStart.slice(5)} 至 {week.weekEnd.slice(5)}
@@ -387,8 +385,9 @@ export function AttendanceReports({
             )}
             {tab === 'matrix' && (
               <AttendanceHistory
-                key={`${month}:${campusId}`}
+                key={`${JSON.stringify(matrixPeriod)}:${campusId}`}
                 report={matrix}
+                period={matrixPeriod}
                 onOpenPerson={openHistoryPerson}
                 downloading={downloading}
                 onExport={(rows) => {

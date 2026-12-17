@@ -330,12 +330,21 @@ export function statsQuery(input: QueryInput) {
     day = input.day || '',
     campus = input.campus || '',
     semesterId = input.semesterId || '';
+  const dateFrom = input.dateFrom || '',
+    dateTo = input.dateTo || '';
   if (!['7', '30', 'all'].includes(range) || (day && !validDate(day)))
     fail(400, '统计范围或日期不正确');
   if (semesterId && !semesters.some((semester) => semester.id === semesterId)) fail(400, '学期不正确');
-  if (semesterId && day) fail(400, '不能同时指定学期和单日');
+  if (dateFrom && !validDate(dateFrom) || dateTo && !validDate(dateTo)) fail(400, '日期范围不正确');
+  if (
+    (!!dateFrom !== !!dateTo) ||
+    (dateFrom && dateFrom > dateTo) ||
+    ((semesterId || dateFrom) && day) ||
+    (semesterId && dateFrom)
+  )
+    fail(400, '日期范围不正确');
   if (campus && !CAMPUSES.some(value => value === campus)) fail(400, '校区不正确');
-  return { range, day, campus, semesterId };
+  return { range, day, dateFrom, dateTo, campus, semesterId };
 }
 export function slotCapacityInput(input: Input) {
   const campus = CAMPUSES.find(campus => campus === input.campus);

@@ -43,6 +43,10 @@ export interface AttendanceMatrixRow {
 export interface AttendanceMatrix {
   pausedDates?: string[];
   month: string;
+  semesterId?: string;
+  periodLabel?: string;
+  periodStart?: string;
+  periodEnd?: string;
   dates: string[];
   rows: AttendanceMatrixRow[];
 }
@@ -86,8 +90,6 @@ export interface VolunteerReportWeek {
 
 export interface VolunteerReport {
   month: string;
-  semesterId?: string;
-  periodLabel?: string;
   settings: AttendanceReportSettings;
   weeks: VolunteerReportWeek[];
 }

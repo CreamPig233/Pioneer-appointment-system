@@ -5,14 +5,15 @@ import { useContext, useState } from 'react';
 import { ActivityContext, Notice } from './field/ui';
 import { WorkspaceHeader } from './WorkspaceHeader';
 import { AnimatedValue } from './AnimatedValue';
-import { Select, DatePicker } from './SelectionControls.tsx';
+import { Select } from './SelectionControls.tsx';
+import { PeriodSelector } from './PeriodSelector.tsx';
 import { RefreshButton } from './WorkspaceToolbar.tsx';
-import { dateKey } from '../../shared/time.ts';
+import type { PeriodSelection } from '../../shared/period-selection.ts';
+import { periodQuery } from '../../shared/period-selection.ts';
 import { positionLabels } from '../../shared/staff-organization.ts';
 import { HelpHint } from './HelpHint';
 import type { IdentityLabel } from '../../shared/staff-types.ts';
 import { StaffIdentity } from './StaffIdentity';
-import { semesters } from '../../shared/semesters.ts';
 
 type Summary = {
   availableCampuses: string[];
@@ -77,14 +78,20 @@ function Distribution({ values, total }: { values: Record<string, number>; total
 
 export function Statistics() {
   const active = useContext(ActivityContext);
-  const [range, setRange] = useState('7'),
-    [day, setDay] = useState('');
-  const [semesterId, setSemesterId] = useState('');
+  const [period, setPeriod] = useState<PeriodSelection>({ type: 'recent', days: 7 });
   const [campus, setCampus] = useState('');
   const [search, setSearch] = useState('');
   const [appointment, setAppointment] = useState('');
+  const periodParams = periodQuery(period);
+  const summaryPeriod = {
+    ...(periodParams.date ? { day: periodParams.date } : {}),
+    ...(periodParams.dateFrom
+      ? { dateFrom: periodParams.dateFrom, dateTo: periodParams.dateTo }
+      : {}),
+    ...(periodParams.semesterId ? { semesterId: periodParams.semesterId } : {})
+  };
   const result = useQuery<Summary>({
-    queryKey: ['/api/stats/summary', { range, day, semesterId, ...(campus ? { campus } : {}) }],
+    queryKey: ['/api/stats/summary', { ...summaryPeriod, ...(campus ? { campus } : {}) }],
     enabled: active,
     placeholderData: keepPreviousData
   });
@@ -123,50 +130,20 @@ export function Statistics() {
         </HelpHint>
         <RefreshButton
           data-track="staff.statistics.button.1"
-          key={`${range}:${day}:${semesterId}:${campus}`}
+          key={`${JSON.stringify(summaryPeriod)}:${campus}`}
           onRefresh={() => result.refetch({ throwOnError: true })}
           label="刷新统计"
         />
       </WorkspaceHeader>
       <section className="field-card report-filters" aria-label="统计范围">
-        <label>
-          统计范围
-          <Select
-            data-track="staff.statistics.select.2"
-            value={day ? 'day' : range}
-            onChange={(event) => {
-              if (event.target.value === 'day') setDay(dateKey());
-              else {
-                setRange(event.target.value);
-                setDay('');
-              }
-              setSemesterId('');
-            }}
-          >
-            <option value="7">最近 7 天</option>
-            <option value="30">最近 30 天</option>
-            <option value="all">全部记录</option>
-            <option value="day">指定日期</option>
-          </Select>
-        </label>
-        <label>
-          学期
-          <Select
-            data-track="staff.statistics.semester"
-            value={semesterId}
-            onChange={(event) => {
-              setSemesterId(event.target.value);
-              if (event.target.value) setDay('');
-            }}
-          >
-            <option value="">不按学期</option>
-            {semesters.map((semester) => (
-              <option key={semester.id} value={semester.id}>
-                {semester.label}（{semester.start} 至 {semester.end}）
-              </option>
-            ))}
-          </Select>
-        </label>
+        <PeriodSelector
+          value={period}
+          onChange={setPeriod}
+          allowRecent
+          allowAll
+          label="统计时段"
+          data-track="staff.statistics.period"
+        />
         {availableCampuses.length > 1 || campus ? (
           <label>
             服务校区
@@ -189,22 +166,6 @@ export function Statistics() {
             <span className="report-campus-name">{availableCampuses[0]}</span>
           </div>
         ) : null}
-        <label className="report-day-field">
-          查看单日
-          <DatePicker
-            data-track="staff.statistics.input.3"
-            value={day}
-            onChange={(event) => {
-              setDay(event.target.value);
-              setSemesterId('');
-            }}
-          />
-        </label>
-        {day && (
-          <button data-track="staff.statistics.button.4" onClick={() => setDay('')}>
-            清除日期
-          </button>
-        )}
       </section>
       <Notice>{error}</Notice>
       <div aria-busy={loading}>

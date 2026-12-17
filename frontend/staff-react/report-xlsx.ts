@@ -195,7 +195,7 @@ export function attendanceMatrixWorkbook(report: AttendanceMatrix) {
   const dates = report.dates;
   const end = dates.length + 3;
   const rows = [
-    [text(`${report.month} 考勤记录`, 1)],
+    [text(`${report.periodLabel || report.month} 考勤记录`, 1)],
     [text('实际签到记为1；班次结束未签到记缺勤；待签到和暂停服务分别标明；空白表示无记录', 2)],
     [
       '姓名',

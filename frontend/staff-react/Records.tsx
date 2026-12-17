@@ -11,7 +11,6 @@ interface RecordFilterProps {
   slots: readonly string[];
   onChange: (patch: Partial<typeof cleanFilters>) => void;
   onClose: () => void;
-  defaultDate: string | null;
   anchor: HTMLElement | null;
   statusOptions: StatusChoice[];
 }
@@ -32,21 +31,22 @@ type AppointmentPage = PageResponse<Appointment> & {
 };
 
 import { track } from '../../shared/telemetry-client.ts';
-import { DatePicker } from './SelectionControls.tsx';
+import { PeriodSelector } from './PeriodSelector.tsx';
 import { RefreshButton } from './WorkspaceToolbar.tsx';
 import { DataValue } from './DataValue';
 import { recordServiceDate } from '../../shared/record-filters.ts';
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { apiFetch } from '../../shared/api.ts';
 import { statusLabels, TIME_SLOTS } from '../../shared/constants.ts';
-import { addDays, dateKey, serviceDay, calendarWeekRange as weekRange } from '../../shared/time.ts';
+import { addDays, dateKey, serviceDay } from '../../shared/time.ts';
 import { ActivityContext, Notice, Status } from './field/ui';
 import { Repair } from './field/Repair';
 import { WorkspaceHeader } from './WorkspaceHeader';
 import { WorkspaceMoreActions } from './WorkspaceMoreActions';
 import { staffPermission } from '../../shared/staff-access.ts';
 import { preferredCampus } from './campus-preference.ts';
-import { semesters } from '../../shared/semesters.ts';
+import type { PeriodSelection } from '../../shared/period-selection.ts';
+import { periodLabel, periodQuery } from '../../shared/period-selection.ts';
 import './records-workspace.css';
 
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -54,12 +54,9 @@ import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-quer
 const cleanFilters = {
   q: '',
   campus: 'all',
-  date: '',
+  period: null as PeriodSelection | null,
   timeSlot: '',
-  status: 'all',
-  dateFrom: '',
-  dateTo: '',
-  semesterId: ''
+  status: 'all'
 };
 const columns = { createdAt: '预约信息', date: '预约时间', status: '状态', campus: '校区' };
 const dayLabel = (date: string) =>
@@ -68,9 +65,14 @@ const dayLabel = (date: string) =>
 export function Records({ user }: { user: StaffProfileDto }) {
   const active = useContext(ActivityContext);
   const client = useQueryClient();
-  const today = dateKey(),
-    week = weekRange(today);
-  const [defaultDate, setDefaultDate] = useState<string | null>(null);
+  const today = dateKey();
+  const overview = useQuery<AppointmentOverviewDto>({
+    queryKey: ['/api/appointments/overview'],
+    enabled: active
+  });
+  const defaultDate = recordServiceDate(overview.data, today) || today;
+  const servicePeriod: PeriodSelection =
+    defaultDate === today ? { type: 'today' } : { type: 'date', date: defaultDate };
   const defaultCampus = preferredCampus(user) || 'all';
   const [filters, setFilters] = useState(() => ({ ...cleanFilters, campus: defaultCampus })),
     [search, setSearch] = useState(''),
@@ -85,7 +87,7 @@ export function Records({ user }: { user: StaffProfileDto }) {
   function changeSearch(value: string) {
     if (value.trim() && !browseFilters.current) {
       browseFilters.current = filters;
-      setFilters({ ...cleanFilters });
+      setFilters({ ...cleanFilters, period: { type: 'all' } });
     } else if (!value.trim() && browseFilters.current) {
       setFilters({ ...browseFilters.current, q: '' });
       browseFilters.current = null;
@@ -102,15 +104,19 @@ export function Records({ user }: { user: StaffProfileDto }) {
     );
     return () => clearTimeout(timer);
   }, [search]);
+  const { period, ...otherFilters } = filters;
+  const selectedPeriod = period ?? servicePeriod;
+  const dateParams = periodQuery(selectedPeriod, today);
+  const params = { ...otherFilters, ...dateParams };
   const query = new URLSearchParams({
-    ...filters,
+    ...params,
     limit: '30',
     deferCounts: '1',
     sorts: sorts.map((item) => `${item.key}:${item.direction}`).join(',')
   });
   const list = useInfiniteQuery<AppointmentPage>({
     queryKey: ['/api/appointments', Object.fromEntries(query)],
-    enabled: active && defaultDate !== null,
+    enabled: active && !overview.isPending,
     initialPageParam: '',
     getNextPageParam: (page) => page.nextCursor || undefined,
     staleTime: (query) => ((query.state.data?.pages.length ?? 0) > 1 ? 120000 : 30000),
@@ -122,30 +128,14 @@ export function Records({ user }: { user: StaffProfileDto }) {
     ).values()
   ];
   const countsQuery = new URLSearchParams({
-    ...filters,
+    ...params,
     limit: '1',
     sorts: sorts.map((item) => `${item.key}:${item.direction}`).join(',')
   });
   const countsResult = useQuery<Pick<AppointmentPage, 'counts' | 'filteredCounts'>>({
     queryKey: ['/api/appointments/counts', Object.fromEntries(countsQuery)],
-    enabled: active && defaultDate !== null && !!list.data && menu === 'status'
+    enabled: active && !overview.isPending && !!list.data && menu === 'status'
   });
-  const overview = useQuery<AppointmentOverviewDto>({
-    queryKey: ['/api/appointments/overview'],
-    enabled: active
-  });
-  useEffect(() => {
-    if (!overview.data && (!overview.error || defaultDate !== null)) return;
-    const date = recordServiceDate(overview.data, today) || today;
-    if (defaultDate === date) return;
-    setDefaultDate(date);
-    setFilters((current) =>
-      !browseFilters.current &&
-      (defaultDate === null || (current.date === defaultDate && !current.dateFrom && !current.semesterId))
-        ? { ...current, date, dateFrom: '', dateTo: '', semesterId: '' }
-        : current
-    );
-  }, [overview.data, overview.error, defaultDate, today]);
   useLayoutEffect(() => {
     const node = loadMoreSentinel.current;
     if (!active || !node || !list.hasNextPage || !list.data || list.error) return undefined;
@@ -178,20 +168,19 @@ export function Records({ user }: { user: StaffProfileDto }) {
     setFilters((current) => ({ ...current, ...patch }));
   const updateOverview = (patch: Partial<typeof cleanFilters>) =>
     setFilters((current) => {
-      const descendants =
-        Object.hasOwn(patch, 'date') || Object.hasOwn(patch, 'dateFrom') || Object.hasOwn(patch, 'semesterId')
+      const descendants = Object.hasOwn(patch, 'period')
+        ? { timeSlot: '', status: 'all' }
+        : Object.hasOwn(patch, 'campus')
           ? { timeSlot: '', status: 'all' }
-          : Object.hasOwn(patch, 'campus')
-            ? { timeSlot: '', status: 'all' }
-            : Object.hasOwn(patch, 'timeSlot')
-              ? { status: 'all' }
-              : {};
+          : Object.hasOwn(patch, 'timeSlot')
+            ? { status: 'all' }
+            : {};
       return { ...current, ...descendants, ...patch };
     });
   const reset = () => {
     browseFilters.current = null;
     setSearch('');
-    setFilters({ ...cleanFilters, campus: defaultCampus, date: defaultDate || today });
+    setFilters({ ...cleanFilters, campus: defaultCampus, period: null });
     setSorts([]);
   };
   function cycle(key: keyof typeof columns) {
@@ -240,21 +229,7 @@ export function Records({ user }: { user: StaffProfileDto }) {
       : filters.status === 'pending'
         ? '待处理'
         : statusLabels[filters.status as AppointmentStatus] || '其他状态';
-  const period = filters.dateFrom
-    ? `本周 ${filters.dateFrom.slice(5)}–${filters.dateTo.slice(5)}`
-    : filters.semesterId
-      ? semesters.find((semester) => semester.id === filters.semesterId)?.label || '学期'
-      : filters.date
-        ? dayLabel(filters.date)
-        : '全部日期';
-  const datePreset =
-    filters.date === defaultDate && !filters.dateFrom
-      ? 'today'
-      : filters.dateFrom === week.start && filters.dateTo === week.end
-        ? 'week'
-        : !filters.date && !filters.dateFrom && !filters.dateTo
-          ? 'all'
-          : '';
+  const defaultPeriod = dateParams.date === defaultDate;
   const statusItems = [
     { id: 'all', label: '全部' },
     { id: 'booked', label: '待接单' },
@@ -265,7 +240,7 @@ export function Records({ user }: { user: StaffProfileDto }) {
   ];
   const summaries = {
     createdAt: '预约编号',
-    date: [period, filters.timeSlot].filter(Boolean).join(' · '),
+    date: [periodLabel(selectedPeriod), filters.timeSlot].filter(Boolean).join(' · '),
     status: statusText,
     campus: filters.campus === 'all' ? '全部校区' : `${filters.campus}校区`
   };
@@ -306,7 +281,7 @@ export function Records({ user }: { user: StaffProfileDto }) {
       <Notice>{message}</Notice>
       <RecordOverview
         result={overview}
-        filters={filters}
+        filters={{ ...filters, period: selectedPeriod }}
         campuses={user.authorizedCampuses}
         onFilter={(patch: Partial<typeof cleanFilters>) => {
           updateOverview(patch);
@@ -316,11 +291,10 @@ export function Records({ user }: { user: StaffProfileDto }) {
         <div className="records-query-context">
           <div className="records-active-filters" aria-label="当前筛选条件">
             {(search ||
-              datePreset !== 'today' ||
+              !defaultPeriod ||
               filters.campus !== defaultCampus ||
               filters.status !== 'all' ||
               filters.timeSlot ||
-              filters.semesterId ||
               sorts.length > 0) && (
               <button data-track="staff.records.button.8" className="records-reset" onClick={reset}>
                 重置
@@ -391,18 +365,13 @@ export function Records({ user }: { user: StaffProfileDto }) {
             />
           </label>
           <div className="records-filter-actions">
-            <button
-              data-track="staff.records.button.5"
-              aria-haspopup="dialog"
-              aria-expanded={menu === 'date'}
-              onClick={(event) => {
-                event.currentTarget.focus({ preventScroll: true });
-                filterTrigger.current = event.currentTarget;
-                setMenu('date');
-              }}
-            >
-              {datePreset === 'today' ? `当期 · ${period}` : period}
-            </button>
+            <PeriodSelector
+              value={selectedPeriod}
+              onChange={(period) => update({ period })}
+              allowAll
+              label="预约日期"
+              data-track="staff.records.period"
+            />
             <button
               data-track="staff.records.filter.slot-open"
               aria-label="筛选预约时段"
@@ -526,7 +495,7 @@ export function Records({ user }: { user: StaffProfileDto }) {
             </div>
           )}
           <div ref={loadMoreSentinel} className="records-load-sentinel" aria-hidden="true" />
-          {!data?.items?.length && defaultDate !== null && !list.isPending && !list.error && (
+          {!data?.items?.length && !overview.isPending && !list.isPending && !list.error && (
             <div className="field-empty">
               <strong>没有符合条件的预约</strong>
               <p>
@@ -544,7 +513,6 @@ export function Records({ user }: { user: StaffProfileDto }) {
           menu={menu}
           anchor={filterTrigger.current}
           filters={filters}
-          defaultDate={defaultDate || today}
           counts={counts}
           statusOptions={overflowStatuses}
           slots={[
@@ -669,12 +637,9 @@ function RecordFilter({
   slots,
   onChange,
   onClose,
-  defaultDate,
   anchor,
   statusOptions
 }: RecordFilterProps) {
-  const today = dateKey();
-  const week = weekRange(today);
   const panel = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState<CSSProperties>({});
   useLayoutEffect(() => {
@@ -734,7 +699,7 @@ function RecordFilter({
       data-kind={menu}
       style={position}
       role="dialog"
-      aria-label={menu === 'date' ? '预约日期' : menu === 'status' ? '状态筛选' : '预约时段筛选'}
+      aria-label={menu === 'status' ? '状态筛选' : '预约时段筛选'}
     >
       <div className="record-filter-panel">
         {menu === 'status' && (
@@ -750,68 +715,6 @@ function RecordFilter({
               </button>
             ))}
           </div>
-        )}
-        {menu === 'date' && (
-          <>
-            <div className="record-options" role="group" aria-label="快捷预约日期">
-              {['当期预约', '本周预约', '不限日期'].map((label, index) => (
-                <button
-                  data-track="staff.records.button.9"
-                  key={label}
-                  aria-pressed={
-                    index === 0
-                      ? filters.date === defaultDate
-                      : index === 1
-                        ? filters.dateFrom === week.start
-                        : !filters.date && !filters.dateFrom
-                  }
-                  onClick={() => {
-                    onChange({
-                      date: index === 0 ? (defaultDate ?? '') : '',
-                      dateFrom: index === 1 ? week.start : '',
-                      dateTo: index === 1 ? week.end : '',
-                      semesterId: ''
-                    });
-                    onClose();
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <label>
-              学期
-              <select
-                data-track="staff.records.filter.semester"
-                value={filters.semesterId}
-                onChange={(event) =>
-                  onChange({
-                    semesterId: event.target.value,
-                    date: '',
-                    dateFrom: '',
-                    dateTo: ''
-                  })
-                }
-              >
-                <option value="">不按学期</option>
-                {semesters.map((semester) => (
-                  <option key={semester.id} value={semester.id}>
-                    {semester.label}（{semester.start} 至 {semester.end}）
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              指定日期
-              <DatePicker
-                data-track="staff.records.input.20"
-                value={filters.date}
-                onChange={(event) =>
-                  onChange({ date: event.target.value, dateFrom: '', dateTo: '', semesterId: '' })
-                }
-              />
-            </label>
-          </>
         )}
         {menu === 'slots' && (
           <div className="record-options">
@@ -844,7 +747,7 @@ function RecordOverview({
   onFilter: (patch: Partial<typeof cleanFilters>) => void;
 }) {
   const data = result.data;
-  const date = filters.dateFrom || !filters.date ? 'week' : filters.date;
+  const date = filters.period ? periodQuery(filters.period).date || 'week' : 'week';
   const weekly = date === 'week';
   function select(patch: Partial<typeof cleanFilters> = {}) {
     onFilter(patch);
@@ -875,19 +778,12 @@ function RecordOverview({
                 data-track="staff.records.button.25"
                 key={value}
                 disabled={!data}
-                aria-pressed={
-                  value === 'week'
-                    ? filters.dateFrom === data?.week.start && !!filters.dateFrom
-                    : filters.date === value
-                }
-                onClick={() => {
-                  if (!data) return;
+                aria-pressed={value === 'week' ? filters.period?.type === 'week' : date === value}
+                onClick={() =>
                   onFilter({
-                    ...(value === 'week'
-                      ? { date: '', dateFrom: data.week.start, dateTo: data.week.end }
-                      : { date: value, dateFrom: '', dateTo: '' })
-                  });
-                }}
+                    period: value === 'week' ? { type: 'week' } : { type: 'date', date: value }
+                  })
+                }
               >
                 {value === 'week' ? '本周' : dayLabel(value)}
               </button>
