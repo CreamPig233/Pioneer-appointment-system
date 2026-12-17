@@ -160,7 +160,10 @@ export function Statistics() {
               value={campus}
               campuses={
                 availableCampuses.length > 1
-                  ? [{ id: '', name: '全部校区' }, ...availableCampuses.map((name) => ({ id: name, name }))]
+                  ? [
+                      { id: '', name: '全部校区' },
+                      ...availableCampuses.map((name) => ({ id: name, name }))
+                    ]
                   : availableCampuses.map((name) => ({ id: name, name }))
               }
               onChange={setCampus}

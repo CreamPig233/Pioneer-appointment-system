@@ -20,7 +20,10 @@
   font-weight: 600;
   box-shadow: 0 1px 2px rgb(15 23 42 / 6%);
   cursor: pointer;
-  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+  transition:
+    border-color 140ms ease,
+    box-shadow 140ms ease,
+    background-color 140ms ease;
 }
 .period-selector-trigger:hover {
   border-color: var(--ink, #475569);
@@ -93,7 +96,9 @@
   border-radius: 10px;
   line-height: 1.35;
   text-align: start;
-  transition: border-color 140ms ease, background-color 140ms ease;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease;
 }
 .period-selector-semesters button:hover {
   border-color: var(--muted, #64748b);
