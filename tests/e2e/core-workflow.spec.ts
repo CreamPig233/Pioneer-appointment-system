@@ -145,7 +145,10 @@ test('working campus isolates data, survives navigation and reload, and resets b
             orders[campus] = await onsiteOrder(page, {
               campus,
               studentId: String(20271000 + index),
-              name: '校区选择回归' + campus
+              name: '校区选择回归' + campus,
+              ...(campus === '南湖'
+                ? { brand: '机械革命', series: '蛟龙', deviceModel: '16Pro' }
+                : {})
             });
           await staffPage(page, '今日工作');
           work = page.locator('.field-content');
@@ -157,6 +160,12 @@ test('working campus isolates data, survives navigation and reload, and resets b
           await expect(
             work.getByRole('button').filter({ hasText: present(orders['南湖']).id })
           ).toBeVisible();
+          await expect(
+            work
+              .locator('.today-order')
+              .filter({ hasText: present(orders['南湖']).id })
+              .locator('strong')
+          ).toContainText('机械革命 蛟龙 16Pro');
         }
       },
       {
