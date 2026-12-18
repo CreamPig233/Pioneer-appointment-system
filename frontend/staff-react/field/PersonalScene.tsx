@@ -32,11 +32,8 @@ export function PersonalScene({
       <section className="field-card">
         <h2>我的工作</h2>
         <div className="personal-shortcuts">
-          {[
-            { id: 'duty-mine', label: '我的值班', icon: 'calendar' },
-            { id: 'settings', label: '账号安全', icon: 'shield' }
-          ]
-            .filter((item) => workspaceLinks.some((entry) => entry.id === item.id))
+          {workspaceLinks
+            .filter((item) => item.id === 'duty-mine' || item.id === 'settings')
             .map((item) => (
               <button
                 data-track="staff.field.personalscene.button.2"
